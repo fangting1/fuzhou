@@ -1,0 +1,178 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>福州地铁分布地图</title>
+    <link rel="stylesheet" href="https://js.arcgis.com/4.28/esri/css/main.css">
+    <script src="https://js.arcgis.com/4.28/"></script>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+            font-family: "Microsoft Yahei", sans-serif;
+        }
+
+        html, body {
+            width: 100%;
+            height: 100%;
+            overflow: hidden;
+        }
+
+        /* 顶部标题栏（现代化渐变美观） */
+        #header {
+            width: 100%;
+            height: 60px;
+            background: linear-gradient(135deg, #2c3e50, #34495e);
+            color: #fff;
+            font-size: 20px;
+            font-weight: 500;
+            text-align: center;
+            line-height: 60px;
+            box-shadow: 0 2px 10px rgba(0,0,0,0.2);
+            letter-spacing: 1px;
+        }
+
+        /* 主体布局 */
+        .main-box {
+            display: flex;
+            width: 100%;
+            height: calc(100% - 60px);
+        }
+
+        /* 左侧底图面板（现代化圆角） */
+        #basemap-bar {
+            width: 230px;
+            background: #f8f9fa;
+            padding: 20px;
+            border-right: 1px solid #ddd;
+        }
+
+        #basemap-bar h3 {
+            font-size: 15px;
+            color: #444;
+            margin-bottom: 15px;
+            padding-bottom: 8px;
+            border-bottom: 1px solid #ddd;
+        }
+
+        .basemap-item {
+            padding: 10px 12px;
+            margin: 8px 0;
+            border-radius: 8px;
+            cursor: pointer;
+            font-size: 14px;
+            transition: all 0.25s ease;
+            background: #fff;
+            border: 1px solid #eee;
+        }
+
+        .basemap-item:hover {
+            background: #e3f2fd;
+            border-color: #90caf9;
+        }
+
+        .basemap-item.active {
+            background: #1976d2;
+            color: #fff;
+            border-color: #1976d2;
+        }
+
+        /* 地图容器 */
+        #map-view {
+            flex: 1;
+            height: 100%;
+        }
+    </style>
+</head>
+
+<body>
+    <div id="header">福州地铁分布地图</div>
+
+    <div class="main-box">
+        <div id="basemap-bar">
+            <h3>🌍 底图切换</h3>
+            <div class="basemap-item active" data-basemap="gaode-street">高德街道底图</div>
+            <div class="basemap-item" data-basemap="gaode-satellite">高德卫星底图</div>
+        </div>
+        <div id="map-view"></div>
+    </div>
+
+    <script>
+        require([
+            "esri/Map",
+            "esri/views/MapView",
+            "esri/layers/WebTileLayer",
+            "esri/layers/FeatureLayer",
+            "esri/widgets/ScaleBar",
+            "esri/widgets/Legend",
+            "esri/widgets/Search",
+            "esri/widgets/LayerList"
+        ], function(Map, MapView, WebTileLayer, FeatureLayer, ScaleBar, Legend, Search, LayerList) {
+
+            // 高德街道路网底图
+            const gaodeStreet = new WebTileLayer({
+                urlTemplate: "https://webst02.is.autonavi.com/appmaptile?style=6&x={col}&y={row}&z={level}",
+                title: "高德街道底图"
+            });
+
+            // 高德卫星影像底图
+            const gaodeSatellite = new WebTileLayer({
+                urlTemplate: "https://webst01.is.autonavi.com/appmaptile?style=18&x={col}&y={row}&z={level}",
+                title: "高德卫星底图"
+            });
+
+            // 全国开展“地摊经济”的城市空间分布图层（永久常驻，切换底图绝不消失）
+            const fuzhouLayer = new FeatureLayer({
+                url: " https://www.geosceneonline.cn/server/rest/services/Hosted/福州地铁/FeatureServer",
+                title: "福州地铁分布图层"
+            });
+
+            // 初始化地图：默认加载【街道底图】+ 福州站点图层
+            const map = new Map({
+                layers: [gaodeStreet, fuzhouLayer]
+            });
+
+            const view = new MapView({
+                container: "map-view",
+                map: map,
+                zoom: 12,
+                center: [119.30, 26.07]
+            });
+
+            // 全部4个作业必备微件完整保留
+            view.ui.add(new ScaleBar({view:view, unit:"dual"}), "bottom-left");
+            view.ui.add(new Legend({view:view}), "bottom-right");
+            view.ui.add(new Search({view:view}), "top-right");
+            view.ui.add(new LayerList({view:view}), "top-left");
+
+            // ========== 核心修正：切换对应关系完全摆正 ==========
+            const items = document.querySelectorAll(".basemap-item");
+            items.forEach(i => {
+                i.addEventListener("click", () => {
+                    // 只清除瓦片底图，完全保留福州站点图层
+                    map.layers.forEach(l => {
+                        if(l.type === "tile") map.remove(l);
+                    });
+                    // 更新按钮选中高亮样式
+                    items.forEach(x => x.classList.remove("active"));
+                    i.classList.add("active");
+
+                    // 【修正！按钮和底图一一对应，再也不搞反】
+                    if(i.dataset.basemap === "gaode-street"){
+                        // 点「街道底图」→ 加载街道路网
+                        map.add(gaodeStreet);
+                    }else if(i.dataset.basemap === "gaode-satellite"){
+                        // 点「卫星底图」→ 加载卫星影像
+                        map.add(gaodeSatellite);
+                    }
+                    // 每次切换完重新追加站点图层，保证永久显示
+                    map.add(fuzhouLayer);
+                });
+            });
+        });
+    </script>
+</body>
+</html>
+</html>
